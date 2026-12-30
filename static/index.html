@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>URL Content Extractor</title>
+<style>
+:root{--ink:#0F1620;--or:#F58220;--gr:#7B868D;--bd:#e3e6e8}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;color:var(--ink);background:#f6f7f8}
+header{background:var(--ink);color:#fff;padding:18px 24px;border-bottom:4px solid var(--or)}
+header h1{margin:0;font-size:20px}header p{margin:2px 0 0;color:#b9c0c5;font-size:14px}
+main{max-width:920px;margin:24px auto;padding:0 16px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:20px;margin-bottom:20px}
+form{display:flex;gap:8px}input{flex:1;padding:10px 12px;border:1px solid #c5cbcf;border-radius:6px;font-size:16px}
+button{background:var(--or);color:#fff;border:0;border-radius:6px;padding:10px 20px;font-weight:600;cursor:pointer;font-size:16px}
+button:disabled{opacity:.6;cursor:wait}
+.err{background:#fdecea;border:1px solid #f5c2bd;color:#8a1f11;padding:12px;border-radius:6px;margin-top:12px}
+.warn{background:#fff6e5;border:1px solid #f3d9a4;color:#7a4b00;padding:12px;border-radius:6px;margin-top:12px}
+dl{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;margin:0 0 12px}dt{color:var(--gr)}dd{margin:0;word-break:break-all}
+pre{white-space:pre-wrap;word-wrap:break-word;background:#f6f7f8;border:1px solid var(--bd);border-radius:6px;padding:14px;max-height:480px;overflow:auto;font:14px/1.55 system-ui,sans-serif}
+h2{font-size:16px;margin:0 0 12px}table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd)}th{color:var(--gr);font-weight:600}
+tr.row{cursor:pointer}tr.row:hover{background:#fafafa}
+.b{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+.success{background:#e3f6e8;color:#1c6b32}.empty{background:#fff1d6;color:#7a4b00}.fetch_error{background:#fdecea;color:#8a1f11}
+</style></head><body>
+<header><h1>URL Content Extractor</h1><p>Submit a web page; store its readable content for later processing.</p></header>
+<main>
+<div class="card"><form id="f"><input id="u" type="text" placeholder="https://example.com/article" required aria-label="URL" autofocus>
+<button id="b">Extract</button></form><div id="msg"></div></div>
+<div class="card" id="res" hidden></div>
+<div class="card"><h2>Recent extractions</h2><table><thead><tr><th>Status</th><th>Title / URL</th><th>Words</th><th>When</th></tr></thead><tbody id="hist"></tbody></table></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function show(r){
+  const res=$('res');res.hidden=false;
+  let h=`<h2>Result #${r.id} <span class="b ${r.status}">${r.status.replace('_',' ')}</span></h2>`;
+  if(r.error)h+=`<div class="${r.status==='empty'?'warn':'err'}">${esc(r.error)}</div>`;
+  h+=`<dl><dt>Title</dt><dd>${esc(r.title||'—')}</dd><dt>Canonical URL</dt><dd>${esc(r.canonical_url||'—')}</dd>
+  <dt>Requested URL</dt><dd>${esc(r.requested_url)}</dd><dt>Final URL</dt><dd>${esc(r.final_url||'—')}</dd>
+  <dt>HTTP status</dt><dd>${esc(r.http_status??'—')}</dd><dt>Words</dt><dd>${r.word_count}</dd>
+  <dt>Saved</dt><dd>${new Date(r.created_at).toLocaleString()}</dd></dl>`;
+  if(r.content)h+=`<pre>${esc(r.content)}</pre>`;
+  res.innerHTML=h;res.scrollIntoView({behavior:'smooth'});
+}
+async function hist(){
+  const rows=await (await fetch('/api/extractions')).json();
+  $('hist').innerHTML=rows.map(r=>`<tr class="row" data-id="${r.id}"><td><span class="b ${r.status}">${r.status.replace('_',' ')}</span></td>
+  <td>${esc(r.title||r.requested_url)}<br><small style="color:#7B868D">${esc(r.canonical_url||r.requested_url)}</small></td><td>${r.word_count}</td>
+  <td>${new Date(r.created_at).toLocaleString()}</td></tr>`).join('')||'<tr><td colspan=4>No extractions yet.</td></tr>';
+}
+$('hist').addEventListener('click',async e=>{const tr=e.target.closest('tr.row');if(!tr)return;
+  show(await (await fetch('/api/extractions/'+tr.dataset.id)).json());});
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();$('msg').innerHTML='';$('b').disabled=true;$('b').textContent='Extracting…';
+  try{
+    const r=await fetch('/api/extract',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('u').value})});
+    const d=await r.json();
+    if(!r.ok){$('msg').innerHTML=`<div class="err">${esc(typeof d.detail==='string'?d.detail:'Invalid request.')}</div>`;}
+    else{show(d);hist();}
+  }catch{$('msg').innerHTML='<div class="err">Could not reach the server.</div>';}
+  $('b').disabled=false;$('b').textContent='Extract';
+});
+hist();
+</script></body></html>
