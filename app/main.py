@@ -22,8 +22,7 @@ async def lifespan(_):
     yield
 
 
-app = FastAPI(title="URL Content Extractor",)
-
+app = FastAPI(title="URL Content Extractor", lifespan=lifespan)
 
 class ExtractRequest(BaseModel):
     url: str
